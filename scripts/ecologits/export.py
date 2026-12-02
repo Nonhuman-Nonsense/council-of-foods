@@ -111,6 +111,13 @@ MODELS = {
             "https://huggingface.co/mistralai/Mistral-Large-3-675B-Instruct-2512-NVFP4",
         ],
     },
+    "inworld|google-ai-studio/gemini-3.5-flash-lite": {
+        "ecologits": ("google_genai", "gemini-3.5-flash-lite"),
+        "role": "writing",
+        "basis": "ecologits",
+        "assumptions": ["Routed through Inworld to Google AI Studio; EcoLogits' Google data-centre profile applies."],
+    },
+    # The classifier until Google retired it on 2026-12-01, so older meetings still count it.
     "inworld|google-ai-studio/gemini-2.5-flash": {
         "ecologits": ("google_genai", "gemini-2.5-flash"),
         "role": "writing",

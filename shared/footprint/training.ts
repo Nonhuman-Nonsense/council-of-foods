@@ -50,7 +50,7 @@ export const TRAINING_DISCLOSURES: TrainingDisclosure[] = [
         note: "Large 3 has 675B parameters against Large 2's 123B, and Mistral found impacts roughly proportional to model size — so the true figure is likely larger.",
     },
     {
-        model: "Gemini 2.5 Flash",
+        model: "Gemini 3.5 Flash-Lite",
         maker: "Google",
         disclosed: null,
         note: "Google publishes per-prompt serving figures for Gemini, but nothing about training.",

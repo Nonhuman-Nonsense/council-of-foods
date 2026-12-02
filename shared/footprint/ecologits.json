@@ -582,6 +582,284 @@
         }
       ]
     },
+    "inworld|google-ai-studio/gemini-3.5-flash-lite": {
+      "ecologitsModel": "google_genai/gemini-3.5-flash-lite",
+      "role": "writing",
+      "basis": "ecologits",
+      "usageMeasure": "output_tokens",
+      "tokensPerUnit": 1,
+      "datacenterZones": [
+        "USA"
+      ],
+      "activeParameters": [
+        30,
+        105
+      ],
+      "totalParameters": [
+        30,
+        105
+      ],
+      "quantizationBits": [
+        16,
+        16
+      ],
+      "low": {
+        "secondsPerToken": 0.016129032258064502,
+        "firstTokenSeconds": 1.11,
+        "perToken": {
+          "energy": 6.279675090670121e-08,
+          "gwp": 2.413907104853595e-08,
+          "adpe": 6.188619801855405e-15,
+          "wcf": 2.542397898963417e-07
+        },
+        "perGenerationSecond": {
+          "energy": 7.09635416661235e-07,
+          "gwp": 4.355442708319717e-07,
+          "adpe": 9.186499765644556e-12,
+          "wcf": 2.8730397135081095e-06
+        },
+        "embodiedPerGenerationSecond": {
+          "energy": 0.0,
+          "gwp": 1.6276041666666663e-07,
+          "adpe": 9.116565195332316e-12,
+          "wcf": 0.0
+        },
+        "gpus": 1
+      },
+      "high": {
+        "secondsPerToken": 0.016129032258064502,
+        "firstTokenSeconds": 1.11,
+        "perToken": {
+          "energy": 4.373853446998106e-07,
+          "gwp": 1.681309265026072e-07,
+          "adpe": 4.3104325720166334e-14,
+          "wcf": 1.7708043256160297e-06
+        },
+        "perGenerationSecond": {
+          "energy": 2.8385416666736484e-06,
+          "gwp": 1.7421770833565956e-06,
+          "adpe": 3.6745999062585067e-11,
+          "wcf": 1.1492158854147272e-05
+        },
+        "embodiedPerGenerationSecond": {
+          "energy": 0.0,
+          "gwp": 6.510416666666665e-07,
+          "adpe": 3.6466260781329265e-11,
+          "wcf": 0.0
+        },
+        "gpus": 4
+      },
+      "assumptions": [
+        "Routed through Inworld to Google AI Studio; EcoLogits' Google data-centre profile applies."
+      ],
+      "warnings": [
+        "The model architecture has not been released, expect lower precision. For further information visit https://ecologits.ai/tutorial/warnings_and_errors/#model-arch-not-released",
+        "The model architecture is multimodal, expect lower precision. For further information visit https://ecologits.ai/tutorial/warnings_and_errors/#model-arch-multimodal"
+      ],
+      "sources": [],
+      "samples": [
+        {
+          "units": 1,
+          "requestSeconds": 0.5,
+          "impacts": {
+            "energy": [
+              4.1761445924003455e-07,
+              1.856656178033144e-06
+            ],
+            "gwp": [
+              2.419112064652026e-07,
+              1.0392194681692739e-06
+            ],
+            "adpe": [
+              4.599438502624264e-12,
+              1.84161038570098e-11
+            ],
+            "wcf": [
+              1.6907596466671747e-06,
+              7.516883752699362e-06
+            ]
+          },
+          "manufacturing": {
+            "energy": [
+              0,
+              0
+            ],
+            "gwp": [
+              8.138020833333333e-08,
+              3.255208333333333e-07
+            ],
+            "adpe": [
+              4.558282597666159e-12,
+              1.8233130390664636e-11
+            ],
+            "wcf": [
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "units": 40,
+          "requestSeconds": 3.0,
+          "impacts": {
+            "energy": [
+              3.7573946498433176e-06,
+              2.2477512242293503e-05
+            ],
+            "gwp": [
+              1.730013286329879e-06,
+              9.783038837658053e-06
+            ],
+            "adpe": [
+              1.6371333574291464e-11,
+              6.621932815767565e-11
+            ],
+            "wcf": [
+              1.5212239686621477e-05,
+              9.100276538771242e-05
+            ]
+          },
+          "manufacturing": {
+            "energy": [
+              0,
+              0
+            ],
+            "gwp": [
+              2.856707829301076e-07,
+              1.1426831317204303e-06
+            ],
+            "adpe": [
+              1.6001042331549406e-11,
+              6.400416932619762e-11
+            ],
+            "wcf": [
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "units": 400,
+          "requestSeconds": 0.5,
+          "impacts": {
+            "energy": [
+              2.547351807101382e-05,
+              0.0001763734087132576
+            ],
+            "gwp": [
+              9.873400554831046e-06,
+              6.812345914270955e-05
+            ],
+            "adpe": [
+              7.068697803564571e-12,
+              3.561472981935617e-11
+            ],
+            "wcf": [
+              0.00010313243581530752,
+              0.0007140678096734952
+            ]
+          },
+          "manufacturing": {
+            "energy": [
+              0,
+              0
+            ],
+            "gwp": [
+              8.138020833333333e-08,
+              3.255208333333333e-07
+            ],
+            "adpe": [
+              4.558282597666159e-12,
+              1.8233130390664636e-11
+            ],
+            "wcf": [
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "units": 400,
+          "requestSeconds": 20.0,
+          "impacts": {
+            "energy": [
+              3.0484688685933173e-05,
+              0.00019641809117293502
+            ],
+            "gwp": [
+              1.2949045597673787e-05,
+              8.042603931408053e-05
+            ],
+            "adpe": [
+              7.194020308412287e-11,
+              2.951007509415894e-10
+            ],
+            "wcf": [
+              0.00012342073012793352,
+              0.0007952209869239992
+            ]
+          },
+          "manufacturing": {
+            "energy": [
+              0,
+              0
+            ],
+            "gwp": [
+              1.2307312668010753e-06,
+              4.922925067204301e-06
+            ],
+            "adpe": [
+              6.893593701412416e-11,
+              2.7574374805649663e-10
+            ],
+            "wcf": [
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "units": 2000,
+          "requestSeconds": null,
+          "impacts": {
+            "energy": [
+              0.00014927266217966588,
+              0.0009694873308646751
+            ],
+            "gwp": [
+              6.281141142586895e-05,
+              0.00039439493032040264
+            ],
+            "adpe": [
+              3.1891295646115134e-10,
+              1.312351518870095e-09
+            ],
+            "wcf": [
+              0.0006043473543115426,
+              0.003925079749307496
+            ]
+          },
+          "manufacturing": {
+            "energy": [
+              0,
+              0
+            ],
+            "gwp": [
+              5.431000084005376e-06,
+              2.1724000336021505e-05
+            ],
+            "adpe": [
+              3.0420213560334527e-10,
+              1.216808542413381e-09
+            ],
+            "wcf": [
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
     "inworld|google-ai-studio/gemini-2.5-flash": {
       "ecologitsModel": "google_genai/gemini-2.5-flash",
       "role": "writing",
