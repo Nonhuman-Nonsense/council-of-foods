@@ -6,7 +6,8 @@ import type { EcologitsModel } from "@shared/footprint/ecologits";
 export const MODEL_ROLES: Record<string, string> = {
   "inworld|mistral/mistral-large-3": "Wrote what the council members said, until November 2026",
   "mistral|mistral-large-2512": "Writes what the council members say",
-  "inworld|google-ai-studio/gemini-2.5-flash": "Picks who speaks next",
+  "inworld|google-ai-studio/gemini-2.5-flash": "Picked who spoke next, until December 2026",
+  "inworld|google-ai-studio/gemini-3.5-flash-lite": "Picks who speaks next",
   "inworld|anthropic/claude-opus-5-5": "Writes the council's letters",
   "inworld|anthropic/claude-sonnet-5-5": "Thinks for the chair and the guide, and writes the council's letters",
   "inworld|inworld-tts-1.5-max": "Gives the council its voices",
@@ -20,6 +21,7 @@ export const MODEL_ROLES: Record<string, string> = {
 /** The one word the meter's model list shows, where the counting role would mislead. */
 const MODEL_ACTIVITIES: Record<string, string> = {
   "inworld|google-ai-studio/gemini-2.5-flash": "thinking",
+  "inworld|google-ai-studio/gemini-3.5-flash-lite": "thinking",
 };
 
 /** What a model is doing, in one word: its counting role, unless that says it wrong. */
