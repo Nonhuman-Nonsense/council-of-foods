@@ -8,7 +8,7 @@ import { splitSentences } from "@shared/textUtils.js";
 import { Logger } from "@utils/Logger.js";
 import { GlobalOptions } from "./GlobalOptions.js";
 import type { ConversationCompletionResult, ConversationService } from "@services/ConversationService.js";
-import { withNetworkRetry } from "@utils/NetworkUtils.js";
+import type { RetryStatus } from "@utils/NetworkUtils.js";
 import { recordUsage, usageTagsFor } from "@services/UsageService.js";
 import type { UsageFeature } from "@shared/UsageTypes.js";
 import { turnForModel } from "./turnForModel.js";
@@ -64,14 +64,17 @@ type PostProcessedResponse = Omit<DialogResponse, "id">;
 export class DialogGenerator {
     services: Services;
     serverOptions: GlobalOptions;
+    /** Hears every generation's retries, so the meeting can tell a waiting visitor. */
+    private readonly onRetryStatus?: (status: RetryStatus) => void;
 
     /**
      * @param {object} services - Abstracted service container (must provide conversationService)
      * @param {object} serverOptions - Global configuration options
      */
-    constructor(services: Services, serverOptions: GlobalOptions) {
+    constructor(services: Services, serverOptions: GlobalOptions, hooks: { onRetryStatus?: (status: RetryStatus) => void } = {}) {
         this.services = services;
         this.serverOptions = serverOptions; // This assumes options are passed, or we might need access to current meeting options
+        this.onRetryStatus = hooks.onRetryStatus;
     }
 
     /**
@@ -85,8 +88,8 @@ export class DialogGenerator {
      *
      * Only the second used to be retried, and only for council turns, so an
      * empty completion anywhere ended the meeting on the first try. Transport
-     * failures are a different problem and stay with `withNetworkRetry` inside
-     * {@link requestChatCompletion}.
+     * failures are a different problem, retried once only, inside the chat
+     * client (see `RETRY_POLICIES.chat`); nothing here wraps it again.
      *
      * Exhausting the attempts preserves what each failure meant before: no
      * content at all throws, so the caller can decide the meeting is over;
@@ -348,7 +351,7 @@ export class DialogGenerator {
         model?: { model: string; reasoning: GlobalOptions["conversationReasoning"] },
         cacheKey?: string,
     ): Promise<ConversationCompletionResult> {
-        return withNetworkRetry(() => this.services.conversationService.createChatCompletion({
+        return this.services.conversationService.createChatCompletion({
             model: model?.model ?? this.serverOptions.conversationModel,
             maxCompletionTokens,
             temperature: this.serverOptions.temperature,
@@ -356,7 +359,8 @@ export class DialogGenerator {
             stop,
             messages,
             cacheKey,
-        }), "DialogGenerator");
+            onRetryStatus: this.onRetryStatus,
+        });
     }
 
     /**

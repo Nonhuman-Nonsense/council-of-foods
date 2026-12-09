@@ -326,6 +326,12 @@
     "attribution": "Council of Foods is an initiative by art & design collective <nhn>Nonhuman Nonsense</nhn>, as part of the Hungry EcoCities project of the S+T+ARTS programme, and has received funding from the European Union's Horizon Europe research and innovation programme under <grant>grant agreement 101069990</grant>.",
     "moreInfo": "For more information, visit council-of-foods.com"
   },
+  "loading": {
+    "slow": "Taking longer than expected…",
+    "busyRetryIn": "The AI is overloaded — trying again in {{seconds}} s…",
+    "errorRetryIn": "The AI didn't answer — trying again in {{seconds}} s…",
+    "retrying": "Trying again…"
+  },
   "error": {
     "title": "ERROR",
     "message": "Something went wrong...\nCouncil cannot continue",

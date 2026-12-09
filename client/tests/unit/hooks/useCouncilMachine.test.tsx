@@ -124,6 +124,36 @@ describe('useCouncilMachine', () => {
         expect(result.current.state.textMessages).toEqual(newMessages);
     });
 
+    describe('generation retries', () => {
+        const retrying = { state: 'retrying', reason: 'busy', retryInMs: 5_000 } as const;
+
+        it('times a retry the server announces on this clock, from when it arrives', () => {
+            const { result } = renderHook(() => useCouncilMachine(defaultProps as any));
+            const before = Date.now();
+
+            act(() => socketHandlers.onGenerationStatus?.(retrying));
+
+            const retry = result.current.state.generationRetry;
+            expect(retry?.reason).toBe('busy');
+            expect(retry!.retryAt - before).toBeGreaterThanOrEqual(5_000);
+            expect(retry!.retryAt - Date.now()).toBeLessThanOrEqual(5_000);
+        });
+
+        it.each<[string, () => void]>([
+            ['a recovery', () => socketHandlers.onGenerationStatus?.({ state: 'recovered' })],
+            ['a conversation update', () => socketHandlers.onConversationUpdate?.([])],
+            ['an audio update', () => socketHandlers.onAudioUpdate?.({ id: 'm1', type: 'skipped' })],
+            ['a fresh connection', () => socketHandlers.onConnect?.()],
+        ])('forgets a retry on %s', (_name, next) => {
+            const { result } = renderHook(() => useCouncilMachine(defaultProps as any));
+            act(() => socketHandlers.onGenerationStatus?.(retrying));
+
+            act(next);
+
+            expect(result.current.state.generationRetry).toBeNull();
+        });
+    });
+
     it('transitions to playing when audio and text are available', async () => {
         vi.useFakeTimers();
         const { result } = renderHook(() =>

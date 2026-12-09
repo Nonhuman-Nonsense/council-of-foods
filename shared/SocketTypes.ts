@@ -114,6 +114,15 @@ export interface ErrorPayload {
     debug?: ClientErrorDebug;
 }
 
+/**
+ * A generation the meeting is waiting on (a turn's text, or its voice) failed and will be tried
+ * again in `retryInMs`; or, after that, it worked. Informational only: the client shows it while
+ * the visitor is waiting, and forgets it on the next conversation or audio update.
+ */
+export type GenerationStatusPayload =
+    | { state: "retrying"; reason: "busy" | "error"; retryInMs: number }
+    | { state: "recovered" };
+
 /** HTTP error JSON body (`message` + optional `debug`; status code is on the response). */
 export type ApiErrorBody = Pick<ErrorPayload, "message" | "errorKey" | "debug">;
 
@@ -139,6 +148,7 @@ export interface ServerToClientEvents {
     conversation_end: (conversation: Message[]) => void;
     audio_update: (data: AudioUpdatePayload) => void;
     conversation_error: (error: ErrorPayload) => void;
+    generation_status: (status: GenerationStatusPayload) => void;
 }
 
 // Events received by the Server from the Client

@@ -2,7 +2,7 @@ import type { Socket } from "socket.io";
 import type { IMeetingBroadcaster } from "@interfaces/MeetingInterfaces.js";
 import type { CouncilError } from "@models/Errors.js";
 import type { Message } from "@shared/ModelTypes.js";
-import type { AudioUpdatePayload } from "@shared/SocketTypes.js";
+import type { AudioUpdatePayload, GenerationStatusPayload } from "@shared/SocketTypes.js";
 
 /**
  * Concrete implementation of IMeetingBroadcaster that wraps a specific Socket.
@@ -35,5 +35,9 @@ export class SocketBroadcaster implements IMeetingBroadcaster {
 
     broadcastWarning(error: CouncilError, context?: string): void {
         this.socket.emit("conversation_error", error.toErrorPayload(context));
+    }
+
+    broadcastGenerationStatus(status: GenerationStatusPayload): void {
+        this.socket.emit("generation_status", status);
     }
 }

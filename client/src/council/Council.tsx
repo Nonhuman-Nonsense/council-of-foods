@@ -9,6 +9,7 @@ import OverlayWrapper from "@main/overlay/OverlayWrapper";
 import { replayIntroFacts, replayIntroKindOf, takeReplayIntro } from "./replayIntro";
 import { setAudioSuspended } from "@/audio/audioContext";
 import Loading from "@main/Loading";
+import { useLoadingCaption, type GenerationRetry } from "./loadingCaption";
 import Output from "./output/Output";
 import ConversationControls from "./ConversationControls";
 import HumanInput from "./humanInput/HumanInput";
@@ -174,6 +175,7 @@ function Council({
     canRaiseHand,
     currentSnippetIndex,
     isMuted,
+    generationRetry,
   } = state;
 
   const {
@@ -192,6 +194,10 @@ function Council({
     setCurrentSnippetIndex,
     toggleMute
   } = actions;
+
+  const loadingPreview = useLoadingPreview();
+  const showLoading = loadingPreview != null || (councilState === 'loading' && !connectionError);
+  const loadingCaptionText = useLoadingCaption(showLoading, loadingPreview ? loadingPreview.retry : generationRetry);
 
   // Derive who is performing from playback, then publish `currentSpeakerId` to Main.
   // Forest's always-mounted scene (sibling of Council) uses it for being animation/audio
@@ -311,7 +317,7 @@ function Council({
         metaAgentPhase={metaAgentPhase}
         agentSpeaking={agentSpeaking}
       />
-      {councilState === 'loading' && !connectionError && <Loading />}
+      {showLoading && <Loading caption={loadingCaptionText} />}
       {capabilities.metaAgent && liveKey && (
         <MeetingMetaAgent
           liveKey={liveKey}
@@ -444,3 +450,17 @@ function Council({
 }
 
 export default Council;
+
+// --- TEMPORARY loading preview (?loadingPreview=slow|busy|error) -------------------------------
+// Holds the council's spinner on screen with its caption, to judge the copy and placement without
+// a provider that is actually failing. "slow" shows the 10 s caption; "busy" and "error" count
+// down from 8 s to a retry, then say it is trying again. Remove once the look is settled.
+function useLoadingPreview(): { retry: GenerationRetry | null } | null {
+  const [preview] = useState((): { retry: GenerationRetry | null } | null => {
+    const kind = new URLSearchParams(window.location.search).get("loadingPreview");
+    if (kind === "slow") return { retry: null };
+    if (kind === "busy" || kind === "error") return { retry: { reason: kind, retryAt: Date.now() + 8_000 } };
+    return null;
+  });
+  return preview;
+}

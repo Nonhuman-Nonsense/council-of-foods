@@ -6,7 +6,7 @@ import { createConversationService } from "@services/ConversationService.js";
 import { meetingsCollection, audioCollection, insertMeeting } from "@services/DbService.js";
 import { AudioSystem, Message as AudioMessage } from "@logic/AudioSystem.js";
 import { SpeakerSelector } from "@logic/SpeakerSelector.js";
-import { DialogGenerator } from "@logic/DialogGenerator.js";
+import { DialogGenerator, type DialogResponse } from "@logic/DialogGenerator.js";
 import { HumanInputHandler } from "@logic/HumanInputHandler.js";
 import { annotateDirectedHandoff } from "@logic/directedHandoff.js";
 import { SpeakerTargetClassifier } from "@logic/SpeakerTargetClassifier.js";
@@ -142,7 +142,9 @@ export class MeetingManager implements IMeetingManager {
         this.startLoop = this.startLoop.bind(this);
 
         this.audioSystem = new AudioSystem(this.broadcaster, this.services, this.serverOptions.audioConcurrency, this);
-        this.dialogGenerator = new DialogGenerator(this.services, this.serverOptions);
+        this.dialogGenerator = new DialogGenerator(this.services, this.serverOptions, {
+            onRetryStatus: (status) => this.broadcaster.broadcastGenerationStatus(status),
+        });
         this.speakerTargetClassifier = new SpeakerTargetClassifier(this.serverOptions);
         this.humanInputHandler = new HumanInputHandler(this);
         this.handRaisingHandler = new HandRaisingHandler(this);
@@ -614,12 +616,27 @@ export class MeetingManager implements IMeetingManager {
             return !this.isActive || this.handRaised || this.isPaused || thisMeetingId !== this.meeting?._id;
         }
 
-        const output = await this.dialogGenerator.generateResponseWithRetry(
-            action.speaker,
-            meeting,
-            this.currentSpeaker,
-            shouldAbort,
-        );
+        let output: DialogResponse;
+        try {
+            output = await this.dialogGenerator.generateResponseWithRetry(
+                action.speaker,
+                meeting,
+                this.currentSpeaker,
+                shouldAbort,
+            );
+        } catch (error: unknown) {
+            // The meeting moved on while this turn was still retrying (a raised hand, a teardown):
+            // its result would have been thrown away, so its failure is no reason to end the
+            // meeting either.
+            if (shouldAbort()) {
+                Logger.warn("MeetingManager", `${action.speaker.name}'s turn failed after the meeting moved past it; dropped`, {
+                    error,
+                    from: this,
+                });
+                return;
+            }
+            throw error;
+        }
 
         if (shouldAbort()) return;
 

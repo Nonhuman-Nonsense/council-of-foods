@@ -1,6 +1,5 @@
 import { Logger } from "@utils/Logger.js";
 
-const DEFAULT_RETRIES = 3;
 const RETRY_DELAY_MS = 1000;
 
 /**
@@ -190,27 +189,162 @@ function retryDelayMs(error: unknown, attempt: number): number {
 }
 
 /**
- * Wrapper for network calls to handle specific low-level network errors
- * that might not be automatically retried by SDKs or fetch (e.g. 'terminated', 'ECONNRESET').
+ * How hard one kind of call tries before giving up, in time rather than in
+ * attempts: the visitor feels the wait, and the same number of attempts lasts
+ * seconds against a fast refusal and minutes against a provider that hangs.
  */
-export const withNetworkRetry = async <T>(
-    fn: () => Promise<T>,
-    context: string = "NetworkUtils",
-    retries = DEFAULT_RETRIES,
-    attempt = 0,
-): Promise<T> => {
+export interface RetryPolicy {
+    /** No new attempt starts once this long has passed since the first began. */
+    budgetMs: number;
+    /** Each attempt is abandoned, and counts as a retryable timeout, after this long. */
+    attemptTimeoutMs: number;
+}
+
+/**
+ * The policy for each kind of outbound call. One place, so the waits can be
+ * read side by side; a call that needs a new one names it here.
+ */
+export const RETRY_POLICIES = {
+    /**
+     * A council turn, interjection, summary or letter. The meeting waits on it
+     * and the visitor is told why (see `generation_status`), so it is worth
+     * waiting out a squeeze rather than ending the meeting.
+     */
+    chat: { budgetMs: 45_000, attemptTimeoutMs: OUTBOUND_HTTP_TIMEOUT_MS },
+    /**
+     * A voice. TTS shares the account-wide concurrency pool with every other
+     * call, so a 429 is a race we lost: half a minute lets the generations
+     * ahead of us finish and hand their slot over. A long message takes a
+     * while to voice, so one attempt gets longer than other calls do.
+     */
+    tts: { budgetMs: 30_000, attemptTimeoutMs: 45_000 },
+    /**
+     * A short classification: who speaks next, who writes a letter, what a
+     * reply is. Small and quick when the provider is well, and the next
+     * speaker has a fallback, so a blip is retried and an outage is not
+     * waited out.
+     */
+    classifier: { budgetMs: 10_000, attemptTimeoutMs: 10_000 },
+    /**
+     * Setting up a realtime session. A browser waits on it behind its own 15 s
+     * timeout and runs its own reconnect loop, so only a blip is retried here.
+     */
+    realtime: { budgetMs: 5_000, attemptTimeoutMs: 12_000 },
+} as const satisfies Record<string, RetryPolicy>;
+
+/**
+ * What a retrying call tells whoever is waiting on it. `busy` is a provider
+ * over capacity or unavailable; `error` is anything else worth another try (a
+ * dropped connection, a timeout, a server error the endpoint says to retry).
+ */
+export type RetryStatus =
+    | { state: "retrying"; reason: "busy" | "error"; retryInMs: number }
+    | { state: "recovered" };
+
+export interface RetryOptions {
+    /** Names the call in logs, e.g. "Inworld TTS". */
+    context: string;
+    policy: RetryPolicy;
+    /** Hears each retry before its wait, and a success that came after one. */
+    onStatus?: (status: RetryStatus) => void;
+}
+
+function retryReason(error: unknown): "busy" | "error" {
+    return error instanceof UpstreamHttpError && (error.status === RATE_LIMITED_STATUS || error.status === 503)
+        ? "busy"
+        : "error";
+}
+
+/** Tells the listener, without letting a broken listener end the call it is only watching. */
+function notify(onStatus: RetryOptions["onStatus"], status: RetryStatus, context: string): void {
     try {
-        return await fn();
+        onStatus?.(status);
     } catch (error: unknown) {
-        if (retries > 0 && isRetryableNetworkError(error)) {
+        Logger.warn(context, "Retry status listener failed", { error });
+    }
+}
+
+function sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Runs one attempt under its own timeout.
+ *
+ * Timed with `setTimeout` rather than `AbortSignal.timeout` so fake timers in
+ * tests drive it. A timeout surfaces as an `ETIMEDOUT` error, which
+ * {@link isRetryableNetworkError} recognises.
+ */
+async function runAttempt<T>(
+    fn: (signal: AbortSignal) => Promise<T>,
+    { context, policy }: RetryOptions,
+): Promise<T> {
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort(new Error(`${context} timed out after ${policy.attemptTimeoutMs}ms`));
+    }, policy.attemptTimeoutMs);
+
+    try {
+        return await fn(controller.signal);
+    } catch (error: unknown) {
+        if (timedOut) {
+            throw Object.assign(new Error(`${context} timed out after ${policy.attemptTimeoutMs}ms`), {
+                code: "ETIMEDOUT",
+                cause: error,
+            });
+        }
+        throw error;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/**
+ * The one retry loop for outbound calls.
+ *
+ * Retries belong to the function that makes the HTTP request, and only there:
+ * a caller that wraps an already-retrying call multiplies the attempts (four
+ * of four was sixteen) and turns a short outage into a long one. So `fn` is the
+ * request itself, and it must pass the signal it is given on to `fetch`, or
+ * the attempt's timeout cannot reach it.
+ *
+ * `fn` should throw an {@link UpstreamHttpError} for a non-OK response, from
+ * inside, so the status takes part in the decision. An error that is not
+ * retryable, or that comes once the policy's budget is spent, is rethrown.
+ */
+export async function withNetworkRetry<T>(
+    fn: (signal: AbortSignal) => Promise<T>,
+    options: RetryOptions,
+): Promise<T> {
+    const { context, policy, onStatus } = options;
+    const startedAt = Date.now();
+
+    for (let attempt = 0; ; attempt++) {
+        try {
+            const result = await runAttempt(fn, options);
+            if (attempt > 0) notify(onStatus, { state: "recovered" }, context);
+            return result;
+        } catch (error: unknown) {
+            if (!isRetryableNetworkError(error)) throw error;
+
             const delay = retryDelayMs(error, attempt);
+            const elapsed = Date.now() - startedAt;
+            if (elapsed + delay >= policy.budgetMs) {
+                Logger.warn(
+                    context,
+                    `Giving up after ${attempt + 1} attempt${attempt === 0 ? "" : "s"} in ${Math.round(elapsed / 1000)}s: ${formatNetworkErrorForLog(error)}`,
+                );
+                throw error;
+            }
+
             Logger.warn(
                 context,
                 `Retrying operation due to network error: ${formatNetworkErrorForLog(error)} (attempt ${attempt + 1}, retrying in ${Math.round(delay)}ms)`,
             );
-            await new Promise(res => setTimeout(res, delay));
-            return withNetworkRetry(fn, context, retries - 1, attempt + 1);
+            notify(onStatus, { state: "retrying", reason: retryReason(error), retryInMs: delay }, context);
+            await sleep(delay);
         }
-        throw error;
     }
-};
+}

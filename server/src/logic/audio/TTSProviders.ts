@@ -1,17 +1,10 @@
-import { upstreamHttpError, withNetworkRetry } from "@utils/NetworkUtils.js";
+import { RETRY_POLICIES, upstreamHttpError, withNetworkRetry, type RetryStatus } from "@utils/NetworkUtils.js";
 import { Word } from "@shared/textUtils.js";
 import { AudioSystemOptions, Speaker } from "./AudioTypes.js";
 import { PronunciationUtils } from "@utils/PronunciationUtils.js";
 import { characterAlignmentToWords, type CharacterAlignment } from "@utils/ElevenLabsAlignmentUtils.js";
 
 const INWORLD_TTS_2_MODEL = "inworld-tts-2";
-/**
- * TTS draws on the same account-wide concurrency pool as every other provider
- * call, so a 429 here is a race we lost rather than a fault. Five attempts of
- * exponential backoff spans roughly half a minute — long enough for the
- * generations ahead of us to finish and hand their slot over.
- */
-const TTS_CAPACITY_RETRIES = 5;
 /** Opus at 48 kHz sample rate, 128 kbps — matches our other OGG/Opus providers. */
 export const ELEVENLABS_OPUS_OUTPUT_FORMAT = "opus_48000_128";
 const ELEVENLABS_DEFAULT_STABILITY = 0.5;
@@ -25,6 +18,8 @@ interface GenerateParams {
     preprocessed?: boolean;
     /** Pre-built replacement map when `preprocessed` is true, for subtitle restoration. */
     replacedWords?: Map<string, string>;
+    /** Hears the request's retries, so a waiting visitor can be told. */
+    onRetryStatus?: (status: RetryStatus) => void;
 }
 
 export interface AudioResult {
@@ -66,7 +61,7 @@ export async function generateElevenLabsAudio(params: GenerateParams): Promise<A
         body.language_code = locale.split("-")[0];
     }
 
-    const response = await withNetworkRetry(async () => {
+    const response = await withNetworkRetry(async (signal) => {
         const res = await fetch(url.toString(), {
             method: "POST",
             headers: {
@@ -74,10 +69,11 @@ export async function generateElevenLabsAudio(params: GenerateParams): Promise<A
                 "Content-Type": "application/json",
             },
             body: JSON.stringify(body),
+            signal,
         });
         if (!res.ok) throw await upstreamHttpError(res, "ElevenLabs TTS");
         return res;
-    }, "AudioSystemElevenLabs", TTS_CAPACITY_RETRIES);
+    }, { context: "AudioSystemElevenLabs", policy: RETRY_POLICIES.tts, onStatus: params.onRetryStatus });
 
     interface ElevenLabsTimestampResponse {
         audio_base64?: string;
@@ -139,18 +135,19 @@ export async function generateInworldAudio(params: GenerateParams): Promise<Audi
         payload.temperature = speaker.voiceTemperature || 1.0;
     }
 
-    const response = await withNetworkRetry(async () => {
+    const response = await withNetworkRetry(async (signal) => {
         const res = await fetch(url, {
             method: 'POST',
             headers: {
                 'Authorization': `Basic ${apiKey}`,
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify(payload)
+            body: JSON.stringify(payload),
+            signal,
         });
         if (!res.ok) throw await upstreamHttpError(res, "Inworld TTS");
         return res;
-    }, "AudioSystemInworld", TTS_CAPACITY_RETRIES);
+    }, { context: "AudioSystemInworld", policy: RETRY_POLICIES.tts, onStatus: params.onRetryStatus });
 
     interface InworldTtsJson {
         audioContent?: string;

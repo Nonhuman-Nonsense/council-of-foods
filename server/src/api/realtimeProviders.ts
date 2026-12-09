@@ -8,7 +8,7 @@ import {
     type ChairVoiceProfile,
 } from "@logic/characterSetupBundle.js";
 import { getGlobalOptions } from "@logic/GlobalOptions.js";
-import { upstreamHttpError, withNetworkRetry } from "@utils/NetworkUtils.js";
+import { RETRY_POLICIES, upstreamHttpError, withNetworkRetry } from "@utils/NetworkUtils.js";
 import type {
     IceServer,
     RealtimeBootstrapResponse,
@@ -148,15 +148,16 @@ export function resolveChairRealtimeCallProvider(
 
 async function inworldFetch(path: string, init: RequestInit, context: string): Promise<Response> {
     const response = await withNetworkRetry(
-        () =>
+        (signal) =>
             fetch(`${INWORLD_BASE}${path}`, {
                 ...init,
                 headers: {
                     Authorization: `Bearer ${config.INWORLD_API_KEY}`,
                     ...(init.headers ?? {}),
                 },
+                signal,
             }),
-        context
+        { context, policy: RETRY_POLICIES.realtime },
     );
     // Deliberately outside the retry: a browser is waiting on this request
     // behind its own 15s timeout, so waiting a busy account out here would

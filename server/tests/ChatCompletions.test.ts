@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createChatCompletionClient, type ChatCompletionRequest } from "@services/ChatCompletions.js";
+import { RETRY_POLICIES } from "@utils/NetworkUtils.js";
 
 vi.mock("@utils/Logger.js", () => ({
     Logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
@@ -73,18 +74,23 @@ describe("ChatCompletions client", () => {
         expect(fetchMock).toHaveBeenCalledTimes(attempts);
     });
 
-    it("gives up after three retries, with the status in the error", async () => {
+    it("gives up once its time budget is spent, with the status in the error", async () => {
         fetchMock.mockImplementation(async () => respond(502));
+        const startedAt = Date.now();
+        let gaveUpAt = 0;
 
-        const { error } = await settle(client.complete(request));
+        const { error } = await settle(client.complete(request).finally(() => { gaveUpAt = Date.now(); }));
 
-        expect(fetchMock).toHaveBeenCalledTimes(4);
+        expect(fetchMock.mock.calls.length).toBeGreaterThan(1);
+        expect(gaveUpAt - startedAt).toBeLessThan(RETRY_POLICIES.chat.budgetMs);
         expect(error).toMatchObject({ status: 502, message: expect.stringContaining("Test router API Error: 502") });
     });
 
-    it("retries an attempt that timed out", async () => {
+    it("retries an attempt that hangs past its timeout", async () => {
         fetchMock
-            .mockRejectedValueOnce(new DOMException("The operation was aborted due to timeout", "TimeoutError"))
+            .mockImplementationOnce((_url, init) => new Promise((_, reject) => {
+                init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+            }))
             .mockResolvedValue(respond(200));
 
         const { value } = await settle(client.complete(request));

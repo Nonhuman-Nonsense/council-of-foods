@@ -1,11 +1,10 @@
 import type { Character, Message } from "@shared/ModelTypes.js";
 import type { StoredMeeting } from "@models/DBModels.js";
 import type { GlobalOptions } from "@logic/GlobalOptions.js";
-import type { ChatMessage } from "@services/ChatCompletions.js";
+import type { ChatCompletionResponse, ChatMessage } from "@services/ChatCompletions.js";
 
-import { config } from "@root/src/config.js";
-import { buildInworldReasoningExtraBody } from "@services/ConversationService.js";
-import { OUTBOUND_HTTP_TIMEOUT_MS, withNetworkRetry } from "@utils/NetworkUtils.js";
+import { buildInworldReasoningExtraBody, getInworldClient } from "@services/ConversationService.js";
+import { RETRY_POLICIES } from "@utils/NetworkUtils.js";
 import { parseChatCompletionUsage, recordUsage, usageTagsFor } from "@services/UsageService.js";
 
 export const CLASSIFIER_GENERAL_FLOW_KEYWORD = "anyone";
@@ -13,18 +12,7 @@ export const CLASSIFIER_MAX_TOKENS = 32;
 export const CLASSIFIER_TEMPERATURE = 0.1;
 export const CLASSIFIER_MAX_CONTEXT_MESSAGES = 10;
 
-const INWORLD_CHAT_COMPLETIONS_URL = "https://api.inworld.ai/v1/chat/completions";
-
 const SKIPPED_TRANSCRIPT_TYPES = new Set(["skipped", "awaiting_human_question", "awaiting_human_panelist"]);
-
-interface RouterChatCompletionResponse {
-    choices?: Array<{
-        message?: {
-            content?: string | null;
-        };
-    }>;
-    usage?: unknown;
-}
 
 export function normalizeClassifierTargetId(
     targetId: string | undefined,
@@ -85,57 +73,46 @@ export function resolveClassifierTarget(
     }
 }
 
+/**
+ * One short classification on the Inworld router: who speaks next, who writes a letter, what a
+ * reply is. Goes through the shared chat client, so it is retried and timed out like every other
+ * completion, under the shorter {@link RETRY_POLICIES}.classifier.
+ */
 export async function requestSpeakerClassifierCompletion(
     serverOptions: GlobalOptions,
     messages: ChatMessage[],
     maxTokens: number,
+    /** Names the call in the errors its callers log. */
     logLabel: string,
     /** The meeting to tag the call's usage with. */
     meeting: StoredMeeting,
     messageIndex?: number,
 ): Promise<string> {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), OUTBOUND_HTTP_TIMEOUT_MS);
-
+    let data: ChatCompletionResponse;
     try {
-        const response = await withNetworkRetry(
-            () =>
-                fetch(INWORLD_CHAT_COMPLETIONS_URL, {
-                    method: "POST",
-                    headers: {
-                        Authorization: `Bearer ${config.INWORLD_API_KEY}`,
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({
-                        model: serverOptions.speakerClassifierModel,
-                        temperature: CLASSIFIER_TEMPERATURE,
-                        max_tokens: maxTokens,
-                        messages,
-                        extra_body: buildInworldReasoningExtraBody("none"),
-                    }),
-                    signal: controller.signal,
-                }),
-            logLabel
+        data = await getInworldClient().complete(
+            {
+                model: serverOptions.speakerClassifierModel,
+                temperature: CLASSIFIER_TEMPERATURE,
+                max_completion_tokens: maxTokens,
+                messages,
+                extra_body: buildInworldReasoningExtraBody("none"),
+            },
+            { policy: RETRY_POLICIES.classifier },
         );
-
-        if (!response.ok) {
-            const errText = await response.text().catch(() => "");
-            throw new Error(`Inworld speaker classifier error: ${response.status} ${errText}`);
-        }
-
-        const data = (await response.json()) as RouterChatCompletionResponse;
-        void recordUsage({
-            feature: "classifier",
-            provider: "inworld",
-            model: serverOptions.speakerClassifierModel,
-            measures: parseChatCompletionUsage(data.usage),
-            ...usageTagsFor(meeting, messageIndex),
-        });
-        const content = data.choices?.[0]?.message?.content;
-        return typeof content === "string" ? content : "";
-    } finally {
-        clearTimeout(timeout);
+    } catch (error) {
+        throw new Error(`${logLabel}: Inworld speaker classifier failed`, { cause: error });
     }
+
+    void recordUsage({
+        feature: "classifier",
+        provider: "inworld",
+        model: serverOptions.speakerClassifierModel,
+        measures: parseChatCompletionUsage(data.usage),
+        ...usageTagsFor(meeting, messageIndex),
+    });
+    const content = data.choices?.[0]?.message?.content;
+    return typeof content === "string" ? content : "";
 }
 
 export function renderConversationLine(message: Message, meeting: StoredMeeting): string {
