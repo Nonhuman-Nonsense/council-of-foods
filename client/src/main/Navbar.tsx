@@ -150,19 +150,19 @@ function Navbar({ topicTitle: topic, hamburgerOpen, setHamburgerOpen }: NavbarPr
           pointerEvents: (!isMobile || hamburgerOpen) ? "auto" : "none"
         }}
       >
-        {location.pathname !== "/" && <>
-          <img style={{ width: isMobile ? (isMobileXs ? '65px' : '70px') : '75px', marginRight: "10px", marginTop: isMobile ? (isMobileXs ? '0' : "3px") : "5px", cursor: "pointer", visibility: showIconinMeny ? "visible" : "hidden" }} onClick={() => handleOnNavigate("reset")} src={councilLogo} alt="Council of Foods logo" />
+        {/* Left out, not just hidden, in a narrow window: hidden it would still squeeze the menu. */}
+        {showIconinMeny && location.pathname !== "/" && <>
+          <img style={{ width: isMobile ? (isMobileXs ? '65px' : '70px') : '75px', marginRight: "10px", marginTop: isMobile ? (isMobileXs ? '0' : "3px") : "5px", cursor: "pointer" }} onClick={() => handleOnNavigate("reset")} src={councilLogo} alt="Council of Foods logo" />
           <div>
             <h3
               style={{
                 margin: "0",
                 padding: "0",
                 cursor: "pointer",
-                visibility: showIconinMeny ? "visible" : "hidden",
               }}
               onClick={() => handleOnNavigate("reset")}
             >{t('app.council').toUpperCase()}</h3>
-            <h4 style={{ marginTop: "5px", visibility: showIconinMeny ? "visible" : "hidden" }}>{`${meetingId ? "#" + meetingId + ": " : ""}${capitalizeFirstLetter(topic)}`}</h4>
+            <h4 style={{ marginTop: "5px" }}>{`${meetingId ? "#" + meetingId + ": " : ""}${capitalizeFirstLetter(topic)}`}</h4>
           </div>
         </>}
       </div>
@@ -195,6 +195,8 @@ function Navbar({ topicTitle: topic, hamburgerOpen, setHamburgerOpen }: NavbarPr
               margin: "0",
               marginLeft: "19px",
               padding: "0",
+              // The only label with spaces in it: without this, a tight bar squeezes it onto two lines.
+              whiteSpace: "nowrap",
               opacity: showMenu ? "1" : "0",
               transition: "opacity 1s 0.2s"
             }}>
