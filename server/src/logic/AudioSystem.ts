@@ -4,7 +4,7 @@ import type { GlobalOptions } from "@logic/GlobalOptions.js";
 import { CHAIR_ID, getChairMeetingVoice } from "@logic/characterSetupBundle.js";
 import { Logger } from "@utils/Logger.js";
 import { CapacityError } from "@models/Errors.js";
-import { isCapacityError } from "@utils/NetworkUtils.js";
+import { isCapacityError, type RetryStatus } from "@utils/NetworkUtils.js";
 import { mapSentencesToWords, splitSentences, Word, type MappedSentence } from "@shared/textUtils.js";
 import type { StoredAudio, StoredMeeting, SubtitleTimingType } from "@models/DBModels.js";
 import { parseBuffer } from 'music-metadata';
@@ -437,7 +437,10 @@ export class AudioSystem {
         preprocessed?: boolean,
         replacedWords?: Map<string, string>,
     ): Promise<AudioResult> {
-        const baseParams = { text, speaker, options, preprocessed, replacedWords };
+        const baseParams = {
+            text, speaker, options, preprocessed, replacedWords,
+            onRetryStatus: (status: RetryStatus) => this.broadcaster.broadcastGenerationStatus(status),
+        };
 
         if (speaker.voiceProvider === 'inworld') {
             return generateInworldAudio(baseParams);

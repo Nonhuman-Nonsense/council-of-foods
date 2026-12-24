@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createTestManager, useChatMock } from './commonSetup.js';
 import { Logger } from '@utils/Logger.js';
+import { UpstreamHttpError } from '@utils/NetworkUtils.js';
 
 vi.mock('@utils/Logger.js', () => ({
     Logger: {
@@ -110,6 +111,15 @@ describe('DialogGenerator - generation retry', () => {
             expect(message).toContain('attempt 1/');
         });
 
+        it('leaves a failed request to the chat client, which has already retried it', async () => {
+            const refused = new UpstreamHttpError(429, 'Provider API Error: 429');
+            mockCreate = vi.fn().mockRejectedValue(refused);
+            useChatMock(manager, mockCreate);
+
+            await expect(run(() => false)).rejects.toBe(refused);
+            expect(mockCreate).toHaveBeenCalledTimes(1);
+        });
+
         it('gives up after exhausting its attempts, naming the generation', async () => {
             queueModelReplies(null);
 
@@ -136,6 +146,29 @@ describe('DialogGenerator - generation retry', () => {
 
         expect(result.response).toBe('');
         expect(mockCreate).toHaveBeenCalledTimes(2);
+    });
+
+    // A turn still retrying when a hand goes up has already been replaced by the invitation, so its
+    // failure must not end the meeting; the same failure with nothing in its way still does.
+    it.each([
+        { handRaised: true, endsMeeting: false },
+        { handRaised: false, endsMeeting: true },
+    ])('a turn that fails with a hand raised meanwhile: $handRaised, ends the meeting: $endsMeeting', async ({ handRaised, endsMeeting }) => {
+        const failure = new UpstreamHttpError(429, 'Provider API Error: 429');
+        useChatMock(manager, vi.fn().mockImplementation(async () => {
+            manager.handRaised = handRaised;
+            throw failure;
+        }));
+        manager.isActive = true;
+        manager.handRaised = false;
+
+        const turn = manager.handleAITurn({ type: 'ai', speaker: manager.meeting.characters[1] });
+
+        if (endsMeeting) {
+            await expect(turn).rejects.toBe(failure);
+        } else {
+            await expect(turn).resolves.toBeUndefined();
+        }
     });
 
     /**

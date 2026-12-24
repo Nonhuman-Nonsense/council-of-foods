@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { GlobalOptions } from "@logic/GlobalOptions.js";
+import type { StoredMeeting } from "@models/DBModels.js";
+import type * as ClassifierBase from "@logic/SpeakerClassifierBase.js";
 
 import {
     buildConversationTranscript,
@@ -88,5 +91,42 @@ describe("SpeakerClassifierBase", () => {
             expect(transcript.some((line) => line.endsWith("Message 2"))).toBe(false);
             expect(transcript.join("\n")).not.toContain("waiting");
         });
+    });
+});
+
+describe("requestSpeakerClassifierCompletion", () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    const options = { speakerClassifierModel: "classifier-model" } as GlobalOptions;
+    const meeting = { _id: 1 } as StoredMeeting;
+    const answer = (status: number) =>
+        new Response(
+            status === 200 ? JSON.stringify({ choices: [{ message: { content: "speaker1" } }] }) : "busy",
+            { status },
+        );
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        fetchMock.mockReset();
+        vi.stubGlobal("fetch", fetchMock);
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+    });
+
+    // It used to check the status outside its retry, so a lost capacity race
+    // failed on the first try and the next speaker fell back to normal flow.
+    it("waits out a rate limit rather than failing on the first refusal", async () => {
+        // The unit setup mocks this function for every other test; this one is about the real thing.
+        const { requestSpeakerClassifierCompletion } =
+            await vi.importActual<typeof ClassifierBase>("@logic/SpeakerClassifierBase.js");
+        fetchMock.mockResolvedValueOnce(answer(429)).mockResolvedValue(answer(200));
+
+        const result = requestSpeakerClassifierCompletion(options, [{ role: "user", content: "who?" }], 8, "test", meeting);
+        await vi.runAllTimersAsync();
+
+        await expect(result).resolves.toBe("speaker1");
+        expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 });

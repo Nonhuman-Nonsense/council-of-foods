@@ -5,7 +5,8 @@ import {
     ServerToClientEvents,
     ClientToServerEvents,
     AudioUpdatePayload,
-    ErrorPayload
+    ErrorPayload,
+    GenerationStatusPayload
 } from '@shared/SocketTypes';
 import { log, summarizeLogPayload } from '@/logger';
 
@@ -16,6 +17,8 @@ export interface UseCouncilSocketProps {
     onAudioUpdate: (data: AudioUpdatePayload) => void;
     onConversationUpdate: (data: Message[]) => void;
     onError: (error: ErrorPayload) => void;
+    /** A generation the meeting waits on is being retried, or recovered. Informational only. */
+    onGenerationStatus?: (status: GenerationStatusPayload) => void;
     onConnectionError: (error: Error) => void;
     /** Fires on every successful socket connect (including first connect after connect_error retries). */
     onConnect: () => void;
@@ -57,6 +60,7 @@ export const useCouncilSocket = ({
     onAudioUpdate,
     onConversationUpdate,
     onError,
+    onGenerationStatus,
     onConnectionError,
     onConnect,
     onReconnect
@@ -119,6 +123,11 @@ export const useCouncilSocket = ({
             log.event('SOCKET', 'IN conversation_error', summary);
             log.event('ERROR', 'conversation_error', summary);
             onError(error);
+        });
+
+        socket.on("generation_status", (status) => {
+            log.event('SOCKET', 'IN generation_status', summarizeSocketIn('generation_status', status));
+            onGenerationStatus?.(status);
         });
 
         const handleTabClose = () => {
