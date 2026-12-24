@@ -1,9 +1,10 @@
-import { OUTBOUND_HTTP_TIMEOUT_MS, UpstreamHttpError, upstreamHttpError, withNetworkRetry } from "@utils/NetworkUtils.js";
+import { RETRY_POLICIES, UpstreamHttpError, upstreamHttpError, withNetworkRetry, type RetryPolicy, type RetryStatus } from "@utils/NetworkUtils.js";
 
 /**
  * A client for the `/chat/completions` endpoint that the Inworld router and Mistral's own API both
  * speak. It is the part of the OpenAI SDK we used, and no more: one non-streaming POST, retried
- * and timed out the way that SDK did it.
+ * under {@link RETRY_POLICIES}.chat unless the caller names another policy. This is the only
+ * retry a chat completion gets: callers must not wrap it in another.
  */
 
 export type ChatRole = "system" | "user" | "assistant";
@@ -58,12 +59,16 @@ export interface ChatCompletionResponse {
     usage?: unknown;
 }
 
-export interface ChatCompletionClient {
-    complete(request: ChatCompletionRequest): Promise<ChatCompletionResponse>;
+/** How the caller takes part in one call: it can hear its retries, or change its policy. */
+export interface ChatCompletionCallOptions {
+    onRetryStatus?: (status: RetryStatus) => void;
+    /** Defaults to {@link RETRY_POLICIES}.chat. */
+    policy?: RetryPolicy;
 }
 
-/** Each call is tried this many more times, as the OpenAI SDK's `maxRetries: 3` did. */
-const CHAT_RETRIES = 3;
+export interface ChatCompletionClient {
+    complete(request: ChatCompletionRequest, options?: ChatCompletionCallOptions): Promise<ChatCompletionResponse>;
+}
 
 /**
  * Statuses worth another attempt, the OpenAI SDK's set: a timeout, a lock conflict, a rate limit
@@ -97,33 +102,27 @@ export function createChatCompletionClient({ baseURL, apiKey, label }: {
     const url = `${baseURL.replace(/\/$/, "")}/chat/completions`;
 
     return {
-        complete: (request) => withNetworkRetry(async () => {
-            let response: Response;
-            try {
-                response = await fetch(url, {
-                    method: "POST",
-                    headers: {
-                        "Authorization": `Bearer ${apiKey}`,
-                        "Content-Type": "application/json",
-                        "Accept": "application/json",
-                    },
-                    body: JSON.stringify(request),
-                    signal: AbortSignal.timeout(OUTBOUND_HTTP_TIMEOUT_MS),
-                });
-            } catch (error) {
-                // A timed-out attempt is retried, as the SDK retried it; ETIMEDOUT is what
-                // withNetworkRetry recognises.
-                if (error instanceof Error && error.name === "TimeoutError") {
-                    throw Object.assign(new Error(`${label} timed out after ${OUTBOUND_HTTP_TIMEOUT_MS}ms`), { code: "ETIMEDOUT", cause: error });
-                }
-                throw error;
-            }
+        complete: (request, options = {}) => withNetworkRetry(async (signal) => {
+            const response = await fetch(url, {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${apiKey}`,
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                },
+                body: JSON.stringify(request),
+                signal,
+            });
 
             if (!response.ok) {
                 const shouldRetry = response.headers.get("x-should-retry");
                 throw new ChatHttpError(await upstreamHttpError(response, label), shouldRetry);
             }
             return (await response.json()) as ChatCompletionResponse;
-        }, label, CHAT_RETRIES),
+        }, {
+            context: label,
+            policy: options.policy ?? RETRY_POLICIES.chat,
+            onStatus: options.onRetryStatus,
+        }),
     };
 }

@@ -3,7 +3,7 @@ import type { Collection, InsertOneResult } from "mongodb";
 import type { Socket } from "socket.io";
 import type { StoredMeeting, StoredAudio } from "@models/DBModels.js";
 import type { CouncilError } from "@models/Errors.js";
-import type { ClientToServerEvents, ServerToClientEvents, AudioUpdatePayload } from "@shared/SocketTypes.js";
+import type { ClientToServerEvents, ServerToClientEvents, AudioUpdatePayload, GenerationStatusPayload } from "@shared/SocketTypes.js";
 import type { GlobalOptions } from "@logic/GlobalOptions.js";
 import type { AudioSystem } from "@logic/AudioSystem.js";
 import type { DialogGenerator } from "@logic/DialogGenerator.js";
@@ -44,6 +44,8 @@ export interface IMeetingBroadcaster {
      * is intentional: future policy may log-only, downgrade, or skip broadcasting warnings.
      */
     broadcastWarning(error: CouncilError, context?: string): void;
+    /** A generation is being retried, or recovered after one. Wire format: `generation_status`. */
+    broadcastGenerationStatus(status: GenerationStatusPayload): void;
 }
 
 /**

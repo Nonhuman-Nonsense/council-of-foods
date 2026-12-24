@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useCouncilSocket } from "./useCouncilSocket";
+import type { GenerationRetry } from "@council/loadingCaption";
 import type { Character, Message, Meeting, Topic } from "@shared/ModelTypes";
 import type { DecodedAudioMessage } from "@shared/SocketTypes";
 import { resumeMeeting, ResumeMeetingError } from "@api/resumeMeeting";
@@ -180,6 +181,12 @@ export function useCouncilMachine({
     const [attemptingReconnect, setAttemptingReconnect] = useState(false);
 
     /**
+     * The server's last word on a generation it is retrying, for the loading caption. Informational
+     * only, so it is forgotten on anything newer: an update, a recovery, a fresh connection.
+     */
+    const [generationRetry, setGenerationRetry] = useState<GenerationRetry | null>(null);
+
+    /**
      * True when the socket layer is unhealthy (connect_error) but playback may still continue
      * from buffered data. The public connectionError overlay is only shown when the machine
      * is actually stuck — see the deferred blocked effect below.
@@ -255,6 +262,7 @@ export function useCouncilMachine({
             }
         },
         onAudioUpdate: (audioMessage) => {
+            setGenerationRetry(null);
             (async () => {
                 if (audioMessage.audio && audioContext.current) {
                     try {
@@ -275,7 +283,14 @@ export function useCouncilMachine({
         onConversationUpdate: (textMessages) => {
             // First conversation_update after reconnect completes the handshake (server session is ready).
             setAttemptingReconnect(false);
+            setGenerationRetry(null);
             setTextMessages(() => textMessages);
+        },
+        onGenerationStatus: (status) => {
+            // Timed on this clock from arrival: the server's clock may not agree with ours.
+            setGenerationRetry(status.state === "retrying"
+                ? { reason: status.reason, retryAt: Date.now() + status.retryInMs }
+                : null);
         },
         onError: (error) => {
             console.error(error);
@@ -293,6 +308,7 @@ export function useCouncilMachine({
             setSocketUnhealthy(true);
         },
         onConnect: () => {
+            setGenerationRetry(null);
             setSocketUnhealthy(false);
             setConnectionError("socket", false);
         },
@@ -1203,6 +1219,7 @@ export function useCouncilMachine({
             canRaiseHand,
             currentSnippetIndex,
             isMuted,
+            generationRetry,
         },
         actions: {
             tryToFindTextAndAudio,
