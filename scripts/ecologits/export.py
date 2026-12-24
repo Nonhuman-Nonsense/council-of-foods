@@ -20,10 +20,19 @@ import math
 from importlib.metadata import version as installed_version
 
 from ecologits.electricity_mix_repository import electricity_mixes
+from ecologits.estimations import text_impacts
 from ecologits.impacts.llm import BATCH_SIZE, GPU_MEMORY, HARDWARE_LIFESPAN, compute_llm_impacts, compute_llm_impacts_dag
 from ecologits.model_repository import ParametersMoE, models
-from ecologits.tracers.utils import PROVIDER_CONFIG_MAP, llm_impacts
+from ecologits.tracers.utils import PROVIDER_CONFIG_MAP
 from ecologits.utils.range_value import RangeValue
+
+# EcoLogits' provider (the "ecologits" pairs below) -> text_impacts' hosting service and the
+# developer namespace of its model IDs ("google/gemini-3.5-flash-lite").
+TEXT_IMPACTS_PROVIDERS = {
+    "anthropic": ("anthropic", "anthropic"),
+    "google_genai": ("google", "google"),
+    "mistralai": ("mistralai", "mistralai"),
+}
 
 IMPACTS = {
     # our key: (DAG usage asset, DAG embodied asset or None, EcoLogits output field)
@@ -111,6 +120,13 @@ MODELS = {
             "https://huggingface.co/mistralai/Mistral-Large-3-675B-Instruct-2512-NVFP4",
         ],
     },
+    "inworld|google-ai-studio/gemini-3.5-flash-lite": {
+        "ecologits": ("google_genai", "gemini-3.5-flash-lite"),
+        "role": "writing",
+        "basis": "ecologits",
+        "assumptions": ["Routed through Inworld to Google AI Studio; EcoLogits' Google data-centre profile applies."],
+    },
+    # The classifier until Google retired it on 2026-12-01, so older meetings still count it.
     "inworld|google-ai-studio/gemini-2.5-flash": {
         "ecologits": ("google_genai", "gemini-2.5-flash"),
         "role": "writing",
@@ -331,10 +347,12 @@ def golden(key, spec, inputs, units, request_seconds):
     tokens = units * spec.get("tokensPerUnit", 1)
     latency = math.inf if request_seconds is None else request_seconds
     # EcoLogits' public entry point, unless our inputs differ from its own: a corrected size, or
-    # a quantization range (llm_impacts assumes 16-bit).
+    # a quantization range (text_impacts assumes 16-bit).
     if "ecologits" in spec and "parameters" not in spec and inputs["bits"] == (16, 16) and "zones" not in spec:
         provider, name = spec["ecologits"]
-        result = llm_impacts(provider, name, tokens, latency)
+        service, developer = TEXT_IMPACTS_PROVIDERS[provider]
+        # Input tokens do not affect EcoLogits' estimate yet; the golden samples count output only.
+        result = text_impacts(f"{developer}/{name}", 0, tokens, provider=service, request_latency=request_seconds)
         if result.has_errors:
             raise SystemExit(f"{key}: {result.errors}")
     else:

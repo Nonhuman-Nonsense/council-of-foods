@@ -90,7 +90,7 @@ const DEMO_INTERVAL_MS = 2500;
 /** One council turn: the reply, its voice and its routing, all for one message. */
 const DEMO_TURN: Pick<MeterUsageEvent, "feature" | "provider" | "model" | "measures">[] = [
   { feature: "dialogue", provider: "inworld", model: "mistral/mistral-large-3", measures: { input_tokens: 2800, output_tokens: 220 } },
-  { feature: "classifier", provider: "inworld", model: "google-ai-studio/gemini-2.5-flash", measures: { input_tokens: 900, output_tokens: 4 } },
+  { feature: "classifier", provider: "inworld", model: "google-ai-studio/gemini-3.5-flash-lite", measures: { input_tokens: 900, output_tokens: 4 } },
   { feature: "tts", provider: "inworld", model: "inworld-tts-1.5-max", measures: { characters: 480, audio_seconds: 24 } },
 ];
 

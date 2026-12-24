@@ -8,6 +8,7 @@ import {
 } from "@services/ChatCompletions.js";
 import { parseChatCompletionUsage } from "@services/UsageService.js";
 import type { UsageMeasures } from "@shared/UsageTypes.js";
+import type { RetryStatus } from "@utils/NetworkUtils.js";
 
 const INWORLD_BASE_URL = "https://api.inworld.ai/v1";
 /**
@@ -32,6 +33,8 @@ export interface ConversationCompletionParams {
      * then. See {@link cacheRequestFields}. Leave it out for a one-off.
      */
     cacheKey?: string;
+    /** Hears the client's retries, so a waiting visitor can be told. */
+    onRetryStatus?: (status: RetryStatus) => void;
 }
 
 export interface ConversationCompletionResult {
@@ -75,7 +78,8 @@ function getMistralClient(): ChatCompletionClient {
     return mistralClient;
 }
 
-function getInworldClient(): ChatCompletionClient {
+/** The Inworld router's chat client, shared by the conversation and the classifiers. */
+export function getInworldClient(): ChatCompletionClient {
     if (!inworldClient) {
         inworldClient = createChatCompletionClient({
             baseURL: INWORLD_BASE_URL,
@@ -222,7 +226,7 @@ async function requestChatCompletion(
         request.reasoning_effort = params.reasoning;
     }
 
-    const completion = await client.complete(request);
+    const completion = await client.complete(request, { onRetryStatus: params.onRetryStatus });
 
     return {
         id: completion.id ?? null,

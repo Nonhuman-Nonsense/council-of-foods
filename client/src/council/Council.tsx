@@ -9,6 +9,7 @@ import OverlayWrapper from "@main/overlay/OverlayWrapper";
 import { replayIntroFacts, replayIntroKindOf, takeReplayIntro } from "./replayIntro";
 import { setAudioSuspended } from "@/audio/audioContext";
 import Loading from "@main/Loading";
+import { useLoadingCaption } from "./loadingCaption";
 import Output from "./output/Output";
 import ConversationControls from "./ConversationControls";
 import HumanInput from "./humanInput/HumanInput";
@@ -174,6 +175,7 @@ function Council({
     canRaiseHand,
     currentSnippetIndex,
     isMuted,
+    generationRetry,
   } = state;
 
   const {
@@ -192,6 +194,9 @@ function Council({
     setCurrentSnippetIndex,
     toggleMute
   } = actions;
+
+  const showLoading = councilState === 'loading' && !connectionError;
+  const loadingCaptionText = useLoadingCaption(showLoading, generationRetry);
 
   // Derive who is performing from playback, then publish `currentSpeakerId` to Main.
   // Forest's always-mounted scene (sibling of Council) uses it for being animation/audio
@@ -311,7 +316,7 @@ function Council({
         metaAgentPhase={metaAgentPhase}
         agentSpeaking={agentSpeaking}
       />
-      {councilState === 'loading' && !connectionError && <Loading />}
+      {showLoading && <Loading caption={loadingCaptionText} />}
       {capabilities.metaAgent && liveKey && (
         <MeetingMetaAgent
           liveKey={liveKey}

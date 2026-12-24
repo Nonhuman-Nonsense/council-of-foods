@@ -51,7 +51,7 @@ describe("ConversationService", () => {
             content: "inworld-response",
             finishReason: "stop",
         });
-        expect(inworld.create).toHaveBeenCalledWith(expect.objectContaining({
+        expect(inworld.create.mock.calls[0][0]).toEqual(expect.objectContaining({
             model: "anthropic/claude-opus-4-6",
             messages: [{ role: "user", content: "Hello there" }],
             max_completion_tokens: 123,
@@ -95,7 +95,7 @@ describe("ConversationService", () => {
             const result = await service.createChatCompletion(createParams("mistral-direct/mistral-large-2512"));
 
             expect(result).toMatchObject({ id: "mistral-id", content: "mistral-response" });
-            expect(mistral.create).toHaveBeenCalledWith(expect.objectContaining({
+            expect(mistral.create.mock.calls[0][0]).toEqual(expect.objectContaining({
                 model: "mistral-large-2512",
                 max_completion_tokens: 123,
                 stop: ["\n---"],
@@ -163,7 +163,7 @@ describe("ConversationService", () => {
 
         await service.createChatCompletion(createParams("mistral/mistral-large-3"));
 
-        expect(inworld.create).toHaveBeenCalledWith(expect.objectContaining({
+        expect(inworld.create.mock.calls[0][0]).toEqual(expect.objectContaining({
             model: "mistral/mistral-large-3",
         }));
         expect(inworld.create.mock.calls[0][0]).not.toHaveProperty("extra_body");
@@ -196,7 +196,7 @@ describe("ConversationService", () => {
             stop: ["\n---"],
         });
 
-        expect(inworld.create).toHaveBeenCalledWith(expect.objectContaining({
+        expect(inworld.create.mock.calls[0][0]).toEqual(expect.objectContaining({
             messages: [
                 { role: "system", content: "You are Water in the council." },
                 { role: "user", content: "Water: " },
@@ -214,7 +214,7 @@ describe("ConversationService", () => {
             reasoning: "low",
         });
 
-        expect(inworld.create).toHaveBeenCalledWith(expect.objectContaining({
+        expect(inworld.create.mock.calls[0][0]).toEqual(expect.objectContaining({
             model: "google-ai-studio/gemini-2.5-flash",
             extra_body: {
                 reasoning: {

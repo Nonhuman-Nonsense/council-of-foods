@@ -57,8 +57,8 @@ place, not watt-hours. Don't let an energy-only comparison argue that AI is harm
 |---|---|---|---|
 | Council dialogue, chair (`dialogue`), summary (`summary`) | `DialogGenerator.completeWithRetry`, every attempt | Mistral's API → `mistral-large-2512` (`mistral-direct/` in `global-options.json`; through the Inworld router as `mistral/mistral-large-3` until November 2026) | input / output / cached / cache-write / reasoning tokens |
 | Letters: plan, draft and weave (`summary`) | `DialogGenerator.generateInCharacter` | Inworld router → `anthropic/claude-sonnet-5-5` (plan, draft, weave; `claude-opus-5-5` until October 2026) | input / output / reasoning tokens |
-| Letters: author ranking, sorting the human's words (`classifier`) | `LetterWriter` via `SpeakerClassifierBase` | Inworld router → `google-ai-studio/gemini-2.5-flash` | tokens |
-| Speaker classifier (`classifier`) | `SpeakerClassifierBase` | Inworld router → `google-ai-studio/gemini-2.5-flash` | tokens |
+| Letters: author ranking, sorting the human's words (`classifier`) | `LetterWriter` via `SpeakerClassifierBase` | Inworld router → `google-ai-studio/gemini-3.5-flash-lite` (`gemini-2.5-flash` until December 2026) | tokens |
+| Speaker classifier (`classifier`) | `SpeakerClassifierBase` | Inworld router → `google-ai-studio/gemini-3.5-flash-lite` (`gemini-2.5-flash` until December 2026) | tokens |
 | Voices (`tts`) | `AudioSystem`, per freshly generated chunk | Inworld `inworld-tts-1.5-max` / `inworld-tts-2`; ElevenLabs `eleven_flash_v2_5` (forest); OpenAI `gpt-4o-mini-tts` until November 2026 (never used then) | `characters`, `audio_seconds`; ElevenLabs also `region` from its `x-region` header |
 | Whisper timing fallback (`subtitle-timing`), removed November 2026 | `AudioSystem` | `whisper-1` | `audio_seconds` |
 | Setup agent, meta agent | browser ↔ Inworld realtime; the client posts each `response.done` usage to `POST /api/usage/realtime` | `chairRealtime` LLM (`anthropic/claude-sonnet-5-5`) + Inworld TTS + the session's transcription model | one event per part: LLM tokens, TTS characters + audio seconds, STT audio seconds |
@@ -127,9 +127,11 @@ ranges. Its Python library is used at dev time only; the Node app never runs Pyt
 - **Mistral Large 3:** EcoLogits up to 0.11.1 listed `mistral-large-2512` as 123B dense, copied
   from Mistral Large 2. We reported it; 0.11.2 (2026-09-29,
   [PR #262](https://github.com/mlco2/ecologits/pull/262)) takes Mistral's published 675B total /
-  41B active mixture-of-experts and a measured 16 tokens/s. `export.py` keeps only our 8–16-bit
+  41B active mixture-of-experts and a measured 16 tokens/s; 0.12.0 (2026-11-26,
+  [PR #290](https://github.com/mlco2/ecologits/pull/290)) refreshed the speed to 66.5 tokens/s
+  from OpenRouter's stats. `export.py` keeps only our 8–16-bit
   serving range (weights ship in FP8 and BF16; EcoLogits assumes 16-bit and has announced
-  changes to how it treats quantization), so 16–32 GPUs: **0.78–1.6 Wh per 400 tokens**.
+  changes to how it treats quantization), so 16–32 GPUs: **0.55–1.1 Wh per 400 tokens**.
   Revisit the range when EcoLogits' quantization change lands.
 - **Training** (`shared/footprint/training.ts`) is shown whole, never per request: no provider
   publishes a model's lifetime request count. Only Mistral publishes figures — Large 2's life-cycle
