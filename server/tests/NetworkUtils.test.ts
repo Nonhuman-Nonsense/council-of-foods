@@ -192,6 +192,20 @@ describe('withNetworkRetry', () => {
         ]);
     });
 
+    it.each<{ name: string; last: UpstreamHttpError }>([
+        { name: 'the budget runs out', last: refused(429) },
+        { name: 'a retry meets an error not worth another', last: refused(400) },
+    ])('tells the caller it gave up when $name', async ({ last }) => {
+        const statuses: RetryStatus[] = [];
+        const fn = vi.fn().mockRejectedValueOnce(refused(429)).mockRejectedValue(last);
+
+        const { error } = await settle(withNetworkRetry(fn, options({ onStatus: (status) => statuses.push(status) })));
+
+        expect(error).toBe(last);
+        expect(statuses.filter(({ state }) => state === 'failed')).toHaveLength(1);
+        expect(statuses.at(-1)).toEqual({ state: 'failed' });
+    });
+
     it('says nothing when the first attempt works', async () => {
         const onStatus = vi.fn();
 

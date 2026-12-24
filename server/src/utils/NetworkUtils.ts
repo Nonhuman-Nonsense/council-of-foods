@@ -239,13 +239,14 @@ export const RETRY_POLICIES = {
  */
 export type RetryStatus =
     | { state: "retrying"; reason: "busy" | "error"; retryInMs: number }
-    | { state: "recovered" };
+    | { state: "recovered" }
+    | { state: "failed" };
 
 export interface RetryOptions {
     /** Names the call in logs, e.g. "Inworld TTS". */
     context: string;
     policy: RetryPolicy;
-    /** Hears each retry before its wait, and a success that came after one. */
+    /** Hears each retry before its wait, and how it ended: a success, or giving up. */
     onStatus?: (status: RetryStatus) => void;
 }
 
@@ -327,7 +328,11 @@ export async function withNetworkRetry<T>(
             if (attempt > 0) notify(onStatus, { state: "recovered" }, context);
             return result;
         } catch (error: unknown) {
-            if (!isRetryableNetworkError(error)) throw error;
+            const giveUp = () => {
+                if (attempt > 0) notify(onStatus, { state: "failed" }, context);
+                return error;
+            };
+            if (!isRetryableNetworkError(error)) throw giveUp();
 
             const delay = retryDelayMs(error, attempt);
             const elapsed = Date.now() - startedAt;
@@ -336,7 +341,7 @@ export async function withNetworkRetry<T>(
                     context,
                     `Giving up after ${attempt + 1} attempt${attempt === 0 ? "" : "s"} in ${Math.round(elapsed / 1000)}s: ${formatNetworkErrorForLog(error)}`,
                 );
-                throw error;
+                throw giveUp();
             }
 
             Logger.warn(

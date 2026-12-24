@@ -141,6 +141,7 @@ describe('useCouncilMachine', () => {
 
         it.each<[string, () => void]>([
             ['a recovery', () => socketHandlers.onGenerationStatus?.({ state: 'recovered' })],
+            ['giving up', () => socketHandlers.onGenerationStatus?.({ state: 'failed' })],
             ['a conversation update', () => socketHandlers.onConversationUpdate?.([])],
             ['an audio update', () => socketHandlers.onAudioUpdate?.({ id: 'm1', type: 'skipped' })],
             ['a fresh connection', () => socketHandlers.onConnect?.()],

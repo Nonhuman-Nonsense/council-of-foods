@@ -116,12 +116,13 @@ export interface ErrorPayload {
 
 /**
  * A generation the meeting is waiting on (a turn's text, or its voice) failed and will be tried
- * again in `retryInMs`; or, after that, it worked. Informational only: the client shows it while
+ * again in `retryInMs`; or, after that, it worked, or was given up on. Informational only: the client shows it while
  * the visitor is waiting, and forgets it on the next conversation or audio update.
  */
 export type GenerationStatusPayload =
     | { state: "retrying"; reason: "busy" | "error"; retryInMs: number }
-    | { state: "recovered" };
+    | { state: "recovered" }
+    | { state: "failed" };
 
 /** HTTP error JSON body (`message` + optional `debug`; status code is on the response). */
 export type ApiErrorBody = Pick<ErrorPayload, "message" | "errorKey" | "debug">;
