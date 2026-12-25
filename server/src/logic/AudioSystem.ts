@@ -16,6 +16,7 @@ import {
 import { recordUsage, usageTagsFor } from "@services/UsageService.js";
 import {
     AudioQueue,
+    compressForStorage,
     mergeAudioBuffers,
     normalizeLoudness,
     splitTextForTts,
@@ -51,6 +52,12 @@ const TTS_CHUNK_LIMIT = 2000;
 const MAX_CONSECUTIVE_CAPACITY_SKIPS = 1;
 
 const DEFAULT_SUBTITLE_TIMING_PRIORITIES: GlobalOptions["subtitleTimingPriorities"] = ['elevenlabs', 'inworld', 'estimated'];
+
+/**
+ * Makes stored clips smaller after they have been sent and saved, so no visitor waits for it. One at
+ * a time for the whole server, however many meetings are running.
+ */
+const compressionQueue = new AudioQueue(1);
 
 export class AudioSystem {
     broadcaster: IMeetingBroadcaster;
@@ -312,12 +319,13 @@ export class AudioSystem {
             }
 
             if (generateNew && environment !== "prototype") {
+                const date = new Date().toISOString();
                 // Upsert logic
                 await this.services.audioCollection.updateOne(
                     { _id: audioObject.id },
                     {
                         $set: {
-                            date: new Date().toISOString(),
+                            date,
                             meeting_id: meeting._id,
                             audio: combinedBuffer,
                             sentences: sentencesWithTimings,
@@ -327,6 +335,10 @@ export class AudioSystem {
                     },
                     { upsert: true }
                 );
+                // A clip whose volume was adjusted was re-encoded, small, in that step already.
+                if (!loudness?.gainDb) {
+                    compressionQueue.add(() => this.shrinkStoredAudio(message.id, date, combinedBuffer, from));
+                }
             }
             if (environment !== "prototype") {
                 await this.services.meetingsCollection.updateOne(
@@ -427,6 +439,24 @@ export class AudioSystem {
                 from,
             });
             return { audio };
+        }
+    }
+
+    /**
+     * Swaps a stored clip for its smaller version. The clip is safely stored before this starts, so
+     * a failure or a restart only means that it stays large.
+     */
+    private async shrinkStoredAudio(messageId: string, date: string, audio: Buffer, from: ReportContext): Promise<void> {
+        try {
+            const smaller = await compressForStorage(audio);
+            if (smaller === audio) return;
+            // The date makes sure it is still the clip we compressed.
+            await this.services.audioCollection.updateOne({ _id: messageId, date }, { $set: { audio: smaller } });
+        } catch (error: unknown) {
+            Logger.warn("AudioSystem", `Could not compress the stored audio of message ${messageId}; keeping it as it is.`, {
+                error,
+                from,
+            });
         }
     }
 
