@@ -198,10 +198,11 @@ const SILENCE_LUFS = -60;
 /**
  * How clips are stored. The voice providers deliver ~130 kbps, far more than speech needs.
  *
- * `lowdelay` is not about delay: at this bitrate the other modes use Opus' telephone-speech coder,
- * which turned s and sh sounds (4–8 kHz) down by up to 4 dB in our clips. This one keeps them level.
+ * At this bitrate Opus uses its speech coder, which softens s and sh sounds (4–8 kHz) by up to 4 dB
+ * and so measures up to 1 dB quieter overall. Compared by ear with `-application lowdelay`, which
+ * keeps them level in larger files, this was the one we preferred. The archive is converted the same way.
  */
-const STORED_OPUS_ARGS = ['-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '48k', '-application', 'lowdelay', '-f', 'ogg'];
+const STORED_OPUS_ARGS = ['-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '48k', '-application', 'audio', '-f', 'ogg'];
 
 /** Work nobody is waiting for: gives way to live meetings, and is ended rather than left hanging. */
 const BACKGROUND_TIMEOUT_MS = 60_000;
