@@ -213,7 +213,7 @@ describe('AudioUtils: normalizeLoudness', () => {
     ])('$direction to the target loudness without changing its length', async ({ targetLufs }) => {
         const result = await normalizeLoudness(speech, { ...target, targetLufs });
 
-        expect(Math.abs((await measureLoudness(result.audio))! - targetLufs)).toBeLessThan(CODEC_LOUDNESS_LOSS);
+        expect(await measureLoudness(result.audio)).toBeCloseTo(targetLufs, 0);
         expect(await durationOf(result.audio)).toBeCloseTo(await durationOf(speech), 1);
     });
 

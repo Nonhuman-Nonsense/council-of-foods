@@ -209,22 +209,19 @@ describe('AudioSystem', () => {
             });
         });
 
-        it('sends and stores the clip as it came, and swaps in a smaller one afterwards', async () => {
-            await generate(speech);
+        it.each([
+            { clip: 'as it came', voiceLoudness: null },
+            { clip: 'with its volume adjusted', voiceLoudness: { targetLufs: -18, skipBelowDb: 1.5, truePeakDb: -1.5 } },
+        ])('sends and stores a clip $clip, and swaps in a smaller one afterwards', async ({ voiceLoudness }) => {
+            await generate(speech, voiceLoudness);
 
-            expect(mockBroadcaster.broadcastAudioUpdate.mock.calls[0][0].audio.equals(speech)).toBe(true);
+            const sent = mockBroadcaster.broadcastAudioUpdate.mock.calls[0][0].audio;
+            expect(sent.equals(speech)).toBe(voiceLoudness === null);
             expect(stored).toHaveLength(1);
-            expect(stored[0].equals(speech)).toBe(true);
+            expect(stored[0].equals(sent)).toBe(true);
 
             await vi.waitFor(() => expect(stored).toHaveLength(2), { timeout: 5000 });
-            expect(stored[1].length).toBeLessThan(speech.length * 0.6);
-        });
-
-        it('sends and stores a clip whose volume was adjusted small at once', async () => {
-            await generate(speech, { targetLufs: -18, skipBelowDb: 1.5, truePeakDb: -1.5 });
-
-            expect(mockBroadcaster.broadcastAudioUpdate.mock.calls[0][0].audio.length).toBeLessThan(speech.length * 0.6);
-            expect(stored).toHaveLength(1);
+            expect(stored[1].length).toBeLessThan(sent.length * 0.6);
         });
 
         it('keeps the stored clip when it cannot be compressed', async () => {
