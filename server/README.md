@@ -95,5 +95,11 @@ being say the same lines through its real voice, prints each one's level and the
 get, and saves the takes (as generated and normalized) to listen to. Use it to pick the target
 and threshold.
 
+### Stored audio
+Clips are stored as mono Opus at 48 kbps (`STORED_OPUS_ARGS` in `AudioUtils.ts`); the providers
+send about three times that bitrate. Nobody waits for it: a clip whose volume is adjusted is encoded small in
+that same step, and any other is sent and stored as it came, then swapped for a smaller version in
+the background, one at a time and at low priority. When that fails the larger clip simply stays.
+
 ### Empty generations
 A model that returns nothing, or text that post-processing trims away entirely, is retried in one shared place (`completeWithRetry`) for every generation. Each failed attempt is reported to ErrorBot even when a retry rescues it, so a rare provider hiccup is visible rather than silent. Exhausting the attempts throws `EmptyCompletionError`, which is terminal for the meeting — deliberately: a missing chair line is not something to paper over.

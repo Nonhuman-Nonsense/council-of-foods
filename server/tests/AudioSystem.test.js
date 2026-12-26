@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { AudioSystem } from '@root/src/logic/AudioSystem.js';
+import { Logger } from '@root/src/utils/Logger.js';
 import { MockFactory } from './factories/MockFactory.ts';
 
 vi.mock('music-metadata', () => ({
@@ -183,5 +185,55 @@ describe('AudioSystem', () => {
         );
 
         expect(mockBroadcaster.broadcastAudioUpdate).not.toHaveBeenCalled();
+    });
+
+    describe('compressing stored clips', () => {
+        const speech = readFileSync(new URL('./fixtures/test-chunk-1.ogg', import.meta.url));
+        const message = { id: 'msg1', text: 'Hello', sentences: ['Hello'] };
+        const speaker = { id: 'char1', voice: 'Dennis', voiceProvider: 'inworld' };
+        let stored;
+
+        const generate = (audio, voiceLoudness = null) => {
+            mockFetch.mockResolvedValue({
+                ok: true,
+                json: async () => ({ audioContent: audio.toString('base64') }),
+                text: async () => '',
+            });
+            return audioSystem.generateAudio(message, speaker, 'en', serverOptions({ voiceLoudness }), meeting(), 'production');
+        };
+
+        beforeEach(() => {
+            stored = [];
+            mockServices.audioCollection.updateOne.mockImplementation(async (_filter, { $set }) => {
+                stored.push($set.audio);
+            });
+        });
+
+        it('sends and stores the clip as it came, and swaps in a smaller one afterwards', async () => {
+            await generate(speech);
+
+            expect(mockBroadcaster.broadcastAudioUpdate.mock.calls[0][0].audio.equals(speech)).toBe(true);
+            expect(stored).toHaveLength(1);
+            expect(stored[0].equals(speech)).toBe(true);
+
+            await vi.waitFor(() => expect(stored).toHaveLength(2), { timeout: 5000 });
+            expect(stored[1].length).toBeLessThan(speech.length * 0.6);
+        });
+
+        it('sends and stores a clip whose volume was adjusted small at once', async () => {
+            await generate(speech, { targetLufs: -18, skipBelowDb: 1.5, truePeakDb: -1.5 });
+
+            expect(mockBroadcaster.broadcastAudioUpdate.mock.calls[0][0].audio.length).toBeLessThan(speech.length * 0.6);
+            expect(stored).toHaveLength(1);
+        });
+
+        it('keeps the stored clip when it cannot be compressed', async () => {
+            await generate(Buffer.from('OggS, but damaged'));
+
+            await vi.waitFor(() => expect(Logger.warn).toHaveBeenCalledWith(
+                'AudioSystem', expect.stringContaining('Could not compress'), expect.anything(),
+            ), { timeout: 5000 });
+            expect(stored).toHaveLength(1);
+        });
     });
 });

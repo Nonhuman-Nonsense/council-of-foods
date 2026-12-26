@@ -9,7 +9,7 @@ const __dirname = path.dirname(__filename);
 // Import the mergeAudioBuffers function directly to test it
 // We'll dynamically import the module to access the private function
 // Import directly from the new utility file
-import { AudioQueue, mergeAudioBuffers, measureLoudness, normalizeLoudness, splitTextForTts, prepareInworldTtsChunks } from '@root/src/logic/audio/AudioUtils.js';
+import { AudioQueue, compressForStorage, mergeAudioBuffers, measureLoudness, normalizeLoudness, splitTextForTts, prepareInworldTtsChunks } from '@root/src/logic/audio/AudioUtils.js';
 import { Logger } from '@utils/Logger.js';
 
 // Mock music-metadata
@@ -189,16 +189,19 @@ describe('AudioUtils: FFmpeg Audio Merging', () => {
 });
 
 
+/** The stored bitrate softens s sounds, which costs this clip about 1 dB (see STORED_OPUS_ARGS). */
+const CODEC_LOUDNESS_LOSS = 1.5;
+
+async function durationOf(buffer: Buffer): Promise<number> {
+    const { parseBuffer } = await vi.importActual<typeof import('music-metadata')>('music-metadata');
+    const metadata = await parseBuffer(buffer, { mimeType: 'audio/ogg', size: buffer.length }, { duration: true });
+    return metadata.format.duration ?? 0;
+}
+
 describe('AudioUtils: normalizeLoudness', () => {
-    // A real speech clip at about -27.8 LUFS.
+    // A real, quiet speech clip.
     let speech: Buffer;
     const target = { targetLufs: -18, skipBelowDb: 1.5, truePeakDb: -1.5 };
-
-    async function durationOf(buffer: Buffer): Promise<number> {
-        const { parseBuffer } = await vi.importActual<typeof import('music-metadata')>('music-metadata');
-        const metadata = await parseBuffer(buffer, { mimeType: 'audio/ogg', size: buffer.length }, { duration: true });
-        return metadata.format.duration ?? 0;
-    }
 
     beforeEach(async () => {
         speech = await fs.readFile(path.join(__dirname, 'fixtures', 'test-chunk-1.ogg'));
@@ -210,7 +213,7 @@ describe('AudioUtils: normalizeLoudness', () => {
     ])('$direction to the target loudness without changing its length', async ({ targetLufs }) => {
         const result = await normalizeLoudness(speech, { ...target, targetLufs });
 
-        expect(await measureLoudness(result.audio)).toBeCloseTo(targetLufs, 0);
+        expect(Math.abs((await measureLoudness(result.audio))! - targetLufs)).toBeLessThan(CODEC_LOUDNESS_LOSS);
         expect(await durationOf(result.audio)).toBeCloseTo(await durationOf(speech), 1);
     });
 
@@ -227,5 +230,27 @@ describe('AudioUtils: normalizeLoudness', () => {
         const result = await normalizeLoudness(notOgg, target);
 
         expect(result.audio).toBe(notOgg);
+    });
+});
+
+describe('AudioUtils: compressForStorage', () => {
+    let speech: Buffer;
+
+    beforeEach(async () => {
+        speech = await fs.readFile(path.join(__dirname, 'fixtures', 'test-chunk-1.ogg'));
+    });
+
+    it('makes a clip much smaller without changing its length or loudness', async () => {
+        const smaller = await compressForStorage(speech);
+
+        expect(smaller.length).toBeLessThan(speech.length * 0.6);
+        expect(await durationOf(smaller)).toBeCloseTo(await durationOf(speech), 1);
+        expect(Math.abs((await measureLoudness(smaller))! - (await measureLoudness(speech))!)).toBeLessThan(CODEC_LOUDNESS_LOSS);
+    });
+
+    it('leaves a clip that is small already as it is', async () => {
+        const small = await compressForStorage(speech);
+
+        expect(await compressForStorage(small)).toBe(small);
     });
 });
