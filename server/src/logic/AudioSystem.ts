@@ -335,10 +335,8 @@ export class AudioSystem {
                     },
                     { upsert: true }
                 );
-                // A clip whose volume was adjusted was re-encoded, small, in that step already.
-                if (!loudness?.gainDb) {
-                    compressionQueue.add(() => this.shrinkStoredAudio(message.id, date, combinedBuffer, from));
-                }
+                const stored = combinedBuffer;
+                compressionQueue.add(() => this.shrinkStoredAudio(message.id, date, stored, from));
             }
             if (environment !== "prototype") {
                 await this.services.meetingsCollection.updateOne(
