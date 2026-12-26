@@ -55,6 +55,9 @@ they can switch on beats a screenshot — and say when it is ready to test.
 - Server: `cd server && npm test` (type-check + all tests, mocked APIs);
   `npm run test:unit` / `test:integration` for the split; `npm run dev` to run.
 - Client: `cd client && npm test` (type-check + all tests); `npm run dev` to run.
+- Docker images: `cd server && npm run release` builds every production image from its GitHub
+  branch and pushes it to Docker Hub. It publishes: run it only when asked to, or with
+  `-- --no-push`. See [README.md](README.md) → Release docker images.
 - Lint either side with `npm run lint`; the client's also runs `scripts/lint-shell.sh` (shellcheck
   on every `.sh`, skipped with a warning when shellcheck is not installed).
 - Kiosk windows: `museum/kiosk/smoke-chrome.sh` checks their Chrome-facing parts against a
