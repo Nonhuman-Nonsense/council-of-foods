@@ -1,7 +1,7 @@
 import { spawn } from 'child_process';
 import ffmpegPath from 'ffmpeg-static';
 import { promises as fs } from 'fs';
-import { tmpdir } from 'os';
+import { constants, setPriority, tmpdir } from 'os';
 import { join } from 'path';
 import { Logger } from "@utils/Logger.js";
 import { PronunciationUtils } from "@utils/PronunciationUtils.js";
@@ -195,12 +195,37 @@ export interface LoudnessResult {
 /** Quieter than this is silence or near it: there is no speech level to correct. */
 const SILENCE_LUFS = -60;
 
-function runFfmpeg(args: string[], input?: Buffer): Promise<{ stdout: Buffer; stderr: string }> {
+/**
+ * How clips are stored. The voice providers deliver ~130 kbps, far more than speech needs.
+ *
+ * At this bitrate Opus uses its speech coder, which softens s and sh sounds (4–8 kHz) by up to 4 dB
+ * and so measures up to 1 dB quieter overall. Compared by ear with `-application lowdelay`, which
+ * keeps them level in larger files, this was the one we preferred. The archive is converted the same way.
+ */
+const STORED_OPUS_ARGS = ['-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '48k', '-application', 'audio', '-f', 'ogg'];
+
+/** Work nobody is waiting for: gives way to live meetings, and is ended rather than left hanging. */
+const BACKGROUND_TIMEOUT_MS = 60_000;
+
+function isOgg(buffer: Buffer): boolean {
+    return buffer.subarray(0, 4).toString('latin1') === 'OggS';
+}
+
+function runFfmpeg(args: string[], input?: Buffer, background = false): Promise<{ stdout: Buffer; stderr: string }> {
     if (!ffmpegPath) {
         return Promise.reject(new Error('FFmpeg binary not found'));
     }
     return new Promise((resolve, reject) => {
-        const ffmpegProcess = spawn(ffmpegPath as unknown as string, args);
+        const ffmpegProcess = spawn(ffmpegPath as unknown as string, args, background
+            ? { timeout: BACKGROUND_TIMEOUT_MS, killSignal: 'SIGKILL' }
+            : {});
+        if (background && ffmpegProcess.pid) {
+            try {
+                setPriority(ffmpegProcess.pid, constants.priority.PRIORITY_LOW);
+            } catch {
+                // It has finished already, or the system does not allow it: it just runs as usual.
+            }
+        }
         const stdout: Buffer[] = [];
         let stderr = '';
 
@@ -224,12 +249,12 @@ function runFfmpeg(args: string[], input?: Buffer): Promise<{ stdout: Buffer; st
     });
 }
 
-/** Integrated loudness (LUFS, EBU R128) of an OGG/Opus buffer, or null when it is silent. */
+/** Integrated loudness (LUFS, EBU R128) of an OGG/Opus buffer heard in mono, as it is stored, or null when it is silent. */
 export async function measureLoudness(buffer: Buffer): Promise<number | null> {
     const { stderr } = await runFfmpeg([
         '-hide_banner', '-nostats',
         '-i', 'pipe:0',
-        '-af', 'ebur128=framelog=quiet',
+        '-af', 'aformat=channel_layouts=mono,ebur128=framelog=quiet',
         '-f', 'null', '-',
     ], buffer);
     // The summary comes last; its "I:" line is the integrated loudness of the whole input.
@@ -248,7 +273,7 @@ export async function measureLoudness(buffer: Buffer): Promise<number | null> {
  * under `target.skipBelowDb` come back as the same buffer, without a re-encode.
  */
 export async function normalizeLoudness(buffer: Buffer, target: LoudnessTarget): Promise<LoudnessResult> {
-    if (buffer.subarray(0, 4).toString('latin1') !== 'OggS') {
+    if (!isOgg(buffer)) {
         return { audio: buffer, measuredLufs: null, gainDb: 0 };
     }
 
@@ -268,11 +293,23 @@ export async function normalizeLoudness(buffer: Buffer, target: LoudnessTarget):
         '-i', 'pipe:0',
         // latency=1 compensates the limiter's lookahead, so subtitle timings stay put.
         '-af', `volume=${gainDb}dB,alimiter=limit=${limit}:level=false:latency=1`,
-        '-ar', '48000',
-        '-c:a', 'libopus', '-b:a', '128k',
-        '-f', 'ogg', 'pipe:1',
+        ...STORED_OPUS_ARGS, 'pipe:1',
     ], buffer);
     return { audio: stdout, measuredLufs, gainDb };
+}
+
+/**
+ * The same clip at the bitrate we store, made at low priority. Returns the same buffer when there
+ * is nothing worth gaining: it is small already, or is not OGG/Opus.
+ */
+export async function compressForStorage(buffer: Buffer): Promise<Buffer> {
+    if (!isOgg(buffer)) return buffer;
+    const { stdout } = await runFfmpeg([
+        '-hide_banner', '-loglevel', 'error',
+        '-i', 'pipe:0',
+        ...STORED_OPUS_ARGS, 'pipe:1',
+    ], buffer, true);
+    return stdout.length > 0 && stdout.length < buffer.length * 0.9 ? stdout : buffer;
 }
 
 /**

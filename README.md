@@ -84,18 +84,24 @@ you should then have the app at [http://localhost:5173](http://localhost:5173) (
 Set `PORT` in `server/.env` to run multiple checkouts side by side (e.g. `PORT=3002` → server 3002, Vite 5174). Docker/production still use port 3001 unless overridden at deploy time.
 
 
-## Build docker image
+## Release docker images
 
 From the `server/` folder:
 
 ```
-npm run docker              # latest
-npm run docker -- test
-npm run docker -- asilomar
-npm run push -- asilomar
+npm run release                     # build and push all images
+npm run release -- logiqs forest    # only these
+npm run release -- --no-push        # only build, to check that it works
 ```
 
-Flavors: `latest`, `test`, `proto`, `asilomar`, `logiqs`. On Apple Silicon, builds automatically target `linux/amd64`.
+The images are built on your machine from the code on GitHub, so push and merge first; it doesn't matter which branch you have checked out. Nothing is pushed unless every build succeeds. Pushing needs a `docker login`. The images and their branches are listed in [server/scripts/release.mjs](server/scripts/release.mjs).
+
+To build the code you have checked out instead:
+
+```
+npm run docker -- test
+npm run push -- test
+```
 
 ## Database example
 
