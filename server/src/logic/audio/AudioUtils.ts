@@ -201,6 +201,9 @@ const SILENCE_LUFS = -60;
  * At this bitrate Opus uses its speech coder, which softens s and sh sounds (4–8 kHz) by up to 4 dB
  * and so measures up to 1 dB quieter overall. Compared by ear with `-application lowdelay`, which
  * keeps them level in larger files, this was the one we preferred. The archive is converted the same way.
+ *
+ * It is also slow: on the production server a one-minute clip takes about 6 s, twice as long as at
+ * 128 kbps. So only ever use it in the background, never while a meeting waits for the clip.
  */
 const STORED_OPUS_ARGS = ['-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '48k', '-application', 'audio', '-f', 'ogg'];
 
@@ -293,7 +296,9 @@ export async function normalizeLoudness(buffer: Buffer, target: LoudnessTarget):
         '-i', 'pipe:0',
         // latency=1 compensates the limiter's lookahead, so subtitle timings stay put.
         '-af', `volume=${gainDb}dB,alimiter=limit=${limit}:level=false:latency=1`,
-        ...STORED_OPUS_ARGS, 'pipe:1',
+        '-ar', '48000',
+        '-c:a', 'libopus', '-b:a', '128k',
+        '-f', 'ogg', 'pipe:1',
     ], buffer);
     return { audio: stdout, measuredLufs, gainDb };
 }
